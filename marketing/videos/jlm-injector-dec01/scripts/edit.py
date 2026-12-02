@@ -489,11 +489,8 @@ def main():
     intro, hook = Intro(), Hook(caps)
     pump = PumpInsert(at("الوقود", 0) - 0.04, at("ليش") - 0.03)
     spray = Spray(CUTS[1] + 0.08, CUTS[2] - 0.1, (0.29 * W, 0.627 * H), math.radians(124))
-    low = Pairs([
-        (at("الوقود", 0), at("تصرف"), CUTS[1] - 0.1, ("fuel", RED, "الوقود غالي"), ("gauge_hi", RED, "صرف أكثر")),
-        (at("البخاخ", 0), at("رذاذ"), CUTS[3] - 0.1, ("injector", YEL, "البخاخ"), ("mist", YEL, "رذاذ ناعم")),
-        (at("الرواسب", 0), at("لتسكير"), at("وبالتالي") - 0.2, ("dust", RED, "رواسب كربونية"), ("injector", RED, "انسداد البخاخ")),
-        (at("زيادة"), at("استهلاك"), CUTS[4] - 0.1, ("gauge_hi", RED, "استهلاك أعلى"), ("coins", RED, "مصروف أكثر")),
+    low = Pairs([      # problem only: the deposits → the clogged injector (held until the shot ends)
+        (at("الرواسب", 0), at("لتسكير"), CUTS[4] - 0.1, ("dust", RED, "رواسب كربونية"), ("injector", RED, "انسداد البخاخ")),
     ], 0.765 * H)
     high = Pairs([
         (at("لخزان"), at("وبتمنع"), END_T - 0.1, ("fuel", YEL, "يُضاف لخزان الوقود"), ("shield", YEL, "يمنع الرواسب")),
