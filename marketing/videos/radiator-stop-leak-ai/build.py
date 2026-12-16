@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 D=sys.argv[1]; OUT=sys.argv[2]
 W,H,FPS=1080,1920,30
-SEG=150; N=SEG*3
+SA,SB,SC=120,150,180; N=SA+SB+SC  # pipe 4s, hero 5s, end card 6s
 YEL=(250,184,23); CH=(37,39,41); OW=(241,240,236); SIL=(192,196,199); RED=(229,72,77)
 AR_B=os.path.join(D,'helveticaneueltarabic-bold.ttf'); AR_R=os.path.join(D,'helveticaneueltarabic-roman.ttf'); LAT=os.path.join(D,'AlbertSans.ttf')
 def far(p,s): return ImageFont.truetype(p,s,layout_engine=ImageFont.Layout.RAQM)
@@ -19,16 +19,17 @@ def ease_inout(t): t=min(max(t,0),1); return t*t*(3-2*t)
 def back(t):  # 0 -> 1.1 -> 1 overshoot
     t=min(max(t,0),1); c=2.2; return 1+(c+1)*(t-1)**3+c*(t-1)**2
 
-def clip_frames(path):
-    p=subprocess.Popen(['ffmpeg','-v','error','-i',path,'-vf',f'fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}',
+def clip_frames(path,src_len,n):
+    # use only the first src_len seconds, slowed to fill n frames (the AI clips drift off-message near their end)
+    p=subprocess.Popen(['ffmpeg','-v','error','-i',path,'-vf',f'trim=0:{src_len},setpts={n/FPS/src_len:.4f}*(PTS-STARTPTS),fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}',
         '-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     fr=[]
-    while len(fr)<SEG:
+    while len(fr)<n:
         b=p.stdout.read(W*H*3)
         if len(b)<W*H*3: break
         fr.append(np.frombuffer(b,np.uint8).reshape(H,W,3))
     p.kill()
-    while len(fr)<SEG: fr.append(fr[-1])
+    while len(fr)<n: fr.append(fr[-1])
     return fr
 
 def zoom(img,z):
@@ -52,10 +53,10 @@ def caption_img(runs,size=66):
     return L
 
 CAPS=[ # (start,end,runs)
- (6,72,[('تسريب',RED),('بالرادياتور؟',OW)]),
- (76,148,[('بيسكّر',OW),('الثقوب',YEL),('الصغيرة',YEL)]),
- (157,222,[('رادياتور',OW),('•',YEL),('برابيج',OW),('•',YEL),('تدفئة',OW),('•',YEL),('مضخة',OW)]),
- (226,298,[('وبينظّفها',OW),('من',OW),('الأكسدة',YEL)]),
+ (6,58,[('تسريب',RED),('بالرادياتور؟',OW)]),
+ (62,118,[('بيسكّر',OW),('الثقوب',YEL),('الصغيرة',YEL)]),
+ (126,190,[('رادياتور',OW),('•',YEL),('برابيج',OW),('•',YEL),('تدفئة',OW),('•',YEL),('مضخة',OW)]),
+ (196,268,[('وبينظّفها',OW),('من',OW),('الأكسدة',YEL)]),
 ]
 CAP_IMG=[caption_img(r) for _,_,r in CAPS]
 CAP_Y=1150
@@ -128,21 +129,21 @@ def end_card(k):
     return fr
 
 def main():
-    A=clip_frames(os.path.join(D,'pipe.mp4')); B=clip_frames(os.path.join(D,'hero.mp4'))
+    A=clip_frames(os.path.join(D,'pipe.mp4'),3.0,SA); B=clip_frames(os.path.join(D,'hero.mp4'),4.0,SB)
     enc=subprocess.Popen(['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-',
         '-c:v','libx264','-preset','medium','-crf','18','-pix_fmt','yuv420p',os.path.join(D,'_video.mp4')],stdin=subprocess.PIPE)
     for i in range(N):
-        if i<SEG:
-            z=1+0.10*ease_inout(i/SEG)            # push-in through the pipe
-            if i>=SEG-5: z+=0.06*((i-(SEG-5))/5)**2   # whip-zoom out of the shot
+        if i<SA:
+            z=1+0.10*ease_inout(i/SA)            # push-in through the pipe
+            if i>=SA-5: z+=0.06*((i-(SA-5))/5)**2   # whip-zoom out of the shot
             fr=zoom(Image.fromarray(A[i]),z).convert('RGBA')
-        elif i<2*SEG:
-            k=i-SEG; z=1.08-0.08*ease_out(k/SEG)
+        elif i<SA+SB:
+            k=i-SA; z=1.08-0.08*ease_out(k/SB)
             fr=zoom(Image.fromarray(B[k]),z).convert('RGBA')
         else:
-            fr=end_card(i-2*SEG)
+            fr=end_card(i-SA-SB)
         # yellow flash on cuts
-        for cut in (SEG,2*SEG):
+        for cut in (SA,SA+SB):
             k=i-cut
             if 0<=k<6:
                 a=int(200*(1-k/6)); fr.alpha_composite(Image.new('RGBA',(W,H),YEL+(a,)))
@@ -156,8 +157,8 @@ def main():
     def has_a(p): return subprocess.run(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=index','-of','csv=p=0',p],capture_output=True,text=True).stdout.strip()!=''
     pa,pb=os.path.join(D,'pipe.mp4'),os.path.join(D,'hero.mp4')
     if has_a(pa) and has_a(pb):
-        fc=('[1:a]atrim=0:5,asetpts=PTS-STARTPTS,afade=t=out:st=4.8:d=0.2[a1];[2:a]atrim=0:5,asetpts=PTS-STARTPTS,afade=t=in:d=0.1,afade=t=out:st=4.5:d=0.5[a2];'
-            'anullsrc=r=48000:cl=stereo,atrim=0:5[a3];[a1][a2][a3]concat=n=3:v=0:a=1,loudnorm=I=-14:TP=-1.5[a]')
+        fc=('[1:a]atrim=0:3,asetpts=PTS-STARTPTS,atempo=0.75,aresample=48000,afade=t=out:st=3.8:d=0.2[a1];[2:a]atrim=0:4,asetpts=PTS-STARTPTS,atempo=0.8,aresample=48000,afade=t=in:d=0.1,afade=t=out:st=4.4:d=0.6[a2];'
+            'anullsrc=r=48000:cl=stereo,atrim=0:6[a3];[a1][a2][a3]concat=n=3:v=0:a=1,loudnorm=I=-14:TP=-1.5[a]')
         cmd=['ffmpeg','-y','-v','error','-i',os.path.join(D,'_video.mp4'),'-i',pa,'-i',pb,'-filter_complex',fc,'-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-b:a','192k','-shortest',OUT]
     else:
         cmd=['ffmpeg','-y','-v','error','-i',os.path.join(D,'_video.mp4'),'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-shortest',OUT]
