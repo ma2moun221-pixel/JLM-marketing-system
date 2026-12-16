@@ -195,7 +195,7 @@ def main():
         if i<S1[1]:
             k=i; z=1.12-0.10*ease_out(k/40)+0.04*ease_inout((k-40)/140)   # punch-in hook settling, then slow push
             if k>=175: z+=0.08*((k-175)/5)**2
-            fr=zoom(Image.fromarray(P1.get(k)),z+0.10,0.52,0.56)   # framed on the drip (dry-floor version)
+            fr=zoom(Image.fromarray(P1.get(k)),z+0.25,0.52,0.59)   # framed on the drip, landing spot stays above the caption (dry-floor version)
         elif i<S2[1]:
             k=i-S2[0]
             if USE_PHOTO:
