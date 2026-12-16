@@ -9,8 +9,8 @@ W,H,FPS=1080,1920,30
 YEL=(250,184,23); CH=(37,39,41); OW=(241,240,236); SIL=(192,196,199); RED=(229,72,77)
 AR_B=os.path.join(D,'helveticaneueltarabic-bold.ttf'); LAT=os.path.join(D,'AlbertSans.ttf')
 # segment frame ranges
-S1,S2,S3,S4,S5=(0,180),(180,360),(360,495),(495,720),(720,870); N=870  # S5 = JLM end card
-SEAL=455  # frame where the seal flash lands (after ramp)
+S1,S2,S3,S4,S5=(0,90),(90,270),(270,405),(405,630),(630,780); N=780  # S5 = JLM end card; opening cut to 3 s (client 2026-12-16)
+SEAL=365  # frame where the seal flash lands (after ramp)
 def far(p,s): return ImageFont.truetype(p,s,layout_engine=ImageFont.Layout.RAQM)
 def flat(p,s,wt=900):
     f=ImageFont.truetype(p,s)
@@ -61,14 +61,14 @@ def caption_img(runs,size=66):
     return L
 Y1,Y2=1150,1400
 CAPS=[ # start,end,y,runs
- (8,85,Y1,[('بقعة',RED),('مي',OW),('تحت',OW),('السيارة؟',OW)]),
- (90,174,Y1,[('ومي',OW),('الرادياتور',OW),('كل',OW),('يوم',OW),('بتنقص؟',RED)]),
- (190,262,1420,[('بدون',OW),('فك..',YEL)]),
- (268,354,1420,[('بس',OW),('أضِفه',YEL),('لنظام',OW),('التبريد',OW)]),
- (366,424,Y1,[('بيوصل',OW),('لمكان',OW),('التسريب',RED)]),
- (430,492,Y1,[('وبيسكّر',OW),('الثقوب',YEL),('الصغيرة',YEL)]),
- (505,580,Y2,[('رادياتور',OW),('•',YEL),('برابيج',OW),('•',YEL),('تدفئة',OW),('•',YEL),('مضخة',OW)]),
- (585,652,Y2,[('بينظّف',OW),('الأكسدة',YEL),('وبينعش',OW),('اللبادات',YEL)]),
+ (4,44,Y1,[('بقعة',RED),('مي',OW),('تحت',OW),('السيارة؟',OW)]),
+ (46,88,Y1,[('ومي',OW),('الرادياتور',OW),('كل',OW),('يوم',OW),('بتنقص؟',RED)]),
+ (100,172,1420,[('بدون',OW),('فك..',YEL)]),
+ (178,264,1420,[('بس',OW),('أضِفه',YEL),('لنظام',OW),('التبريد',OW)]),
+ (276,334,Y1,[('بيوصل',OW),('لمكان',OW),('التسريب',RED)]),
+ (340,402,Y1,[('وبيسكّر',OW),('الثقوب',YEL),('الصغيرة',YEL)]),
+ (415,490,Y2,[('رادياتور',OW),('•',YEL),('برابيج',OW),('•',YEL),('تدفئة',OW),('•',YEL),('مضخة',OW)]),
+ (495,562,Y2,[('بينظّف',OW),('الأكسدة',YEL),('وبينعش',OW),('اللبادات',YEL)]),
 ]
 CAP_IMG=[caption_img(r) for *_,r in CAPS]
 def with_alpha(im,a):
@@ -89,7 +89,7 @@ def title_layer():
     d=ImageDraw.Draw(L); d.text((40-b[0],40-b[1]),t,font=f,fill=YEL)
     d.rectangle((40+w//2-60,40+h+28,40+w//2+60,40+h+34),fill=YEL)  # small yellow rule
     return L
-TITLE=title_layer(); TS=660
+TITLE=title_layer(); TS=570
 def draw_title(fr,i):
     if i<TS: return
     k=i-TS; sc=back(k/10); a=min(1,k/5)
@@ -106,7 +106,7 @@ VIG=vignette()
 # ---------- JLM end card (from build.py) + yellow drop transition ----------
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import build as E   # same <dir> argument: fonts, logo_on_dark.png, bottle.png
-DROP0,DROP1,COVER,REVEAL=706,716,724,732
+DROP0,DROP1,COVER,REVEAL=616,626,634,642
 def drop_shape(r):
     L=Image.new('RGBA',(int(r*2.2)+4,int(r*3.2)+4)); d=ImageDraw.Draw(L); cx=L.size[0]/2; cy=L.size[1]-r*1.1
     d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=YEL+(255,)); d.polygon([(cx-r*0.92,cy-r*0.4),(cx,cy-r*2.9),(cx+r*0.92,cy-r*0.4)],fill=YEL+(255,))
@@ -149,7 +149,7 @@ def sfx_track():
         shimmer=rng.standard_normal(len(t)).astype(np.float32)*np.exp(-t*7)*0.08
         bell=np.sin(2*np.pi*1320*t)*np.exp(-t*4)*0.10
         return (body+shimmer+bell).astype(np.float32)
-    for k,t in enumerate([0.17,1.46,1.96,2.46,2.92,3.83,4.5,5.0,5.46]): add(drip(850+60*(k%2))*0.8,t)   # real AI drops hitting the dried floor (dry_ai_clip.py)
+    for k,t in enumerate([0.62,2.80]): add(drip(850+60*k)*0.8,t)   # the two real AI drops land (dry_ai_clip.py, 3 s cut)
     TR=0.3  # transition whooshes at 30 % (client request 2026-12-16)
     add(whoosh(0.5)*TR,S2[0]/FPS-0.25); add(whoosh(0.55)*TR,S3[0]/FPS-0.3); add(whoosh(0.5,False)*TR,S4[0]/FPS-0.25)
     add(whoosh(0.9)*TR,S3[0]/FPS+0.4)        # liquid rush
@@ -162,7 +162,7 @@ def write_wav(path,a):
     with wave.open(path,'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
 
 def main():
-    P1=Stream(os.path.join(D,'puddle.mp4'),0,6.0,30)
+    P1=Stream(os.path.join(D,'puddle.mp4'),0,3.0,30)
     photo=os.path.join(D,'application.jpg')
     USE_PHOTO=os.path.exists(photo)   # official JLM pouring photo replaces the AI pour clip (AI bottle was distorted)
     if USE_PHOTO:
@@ -193,8 +193,8 @@ def main():
         '-c:v','libx264','-preset','medium','-crf','18','-pix_fmt','yuv420p',os.path.join(D,'_v2.mp4')],stdin=subprocess.PIPE)
     for i in range(N):
         if i<S1[1]:
-            k=i; z=1.12-0.10*ease_out(k/40)+0.04*ease_inout((k-40)/140)   # punch-in hook settling, then slow push
-            if k>=175: z+=0.08*((k-175)/5)**2
+            k=i; z=1.12-0.10*ease_out(k/20)+0.04*ease_inout((k-20)/70)   # punch-in hook settling, then slow push
+            if k>=85: z+=0.08*((k-85)/5)**2
             fr=zoom(Image.fromarray(P1.get(k)),z,0.5,0.62)
         elif i<S2[1]:
             k=i-S2[0]
@@ -243,7 +243,7 @@ def main():
     subprocess.run([sys.executable,os.path.join(os.path.dirname(os.path.abspath(__file__)),'music.py'),mus,str(N/FPS),str(SEAL/FPS)],check=True)
     F='aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
     fc=(f'[1:a]{F},volume=0.8[m];[2:a]{F}[s];'
-        f'[3:a]{F},atrim=0:6,asetpts=PTS-STARTPTS,volume=0.25,afade=t=out:st=5.6:d=0.4,apad[a];'
+        f'[3:a]{F},atrim=0:3,asetpts=PTS-STARTPTS,volume=0.25,afade=t=out:st=2.6:d=0.4,apad[a];'
         f'[m][s][a]amix=inputs=3:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5[o]')
     subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(D,'_v2.mp4'),'-i',mus,'-i',os.path.join(D,'_sfx.wav'),'-i',os.path.join(D,'puddle.mp4'),
         '-filter_complex',fc,'-map','0:v','-map','[o]','-c:v','copy','-c:a','aac','-b:a','192k','-t',str(N/FPS),OUT],check=True)
