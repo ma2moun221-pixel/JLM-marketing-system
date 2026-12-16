@@ -484,8 +484,9 @@ def zoom(f, t, k):
         sc = 1.0 + 0.04 * ease(u) + 0.08 * ease((t - o(8.25)) / 0.18)
         ax, ay = 0.55 * W, 0.40 * H
     elif k == 2:
-        sc = 1.0 + 0.04 * ease(u) + 0.15 * ease((t - o(16.76)) / 0.18)   # punch-in crops the ceiling lights out
-        ax, ay = 0.5 * W, 0.42 * H
+        p = ease((t - o(16.76)) / 0.22)          # punch-in to a chest-up framing (user's reference frame)
+        sc = 1.0 + 0.04 * ease(u) + 0.62 * p
+        ax, ay = 0.5 * W + 0.061 * W * p, 0.42 * H - 0.219 * H * p
     elif k == 3:
         sc = 1.0 + 0.08 * ease(u)
         ax, ay = 0.42 * W, 0.45 * H
@@ -495,7 +496,8 @@ def zoom(f, t, k):
     else:
         sc = 1.0 + 0.04 * ease(u)
     M = np.float32([[sc, 0, ax * (1 - sc)], [0, sc, ay * (1 - sc)]])
-    return cv2.warpAffine(f, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return cv2.warpAffine(f, M, (W, H), flags=cv2.INTER_CUBIC if sc > 1.2 else cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_REFLECT)
 
 
 VF = f"scale={W}:{H}:flags=lanczos,eq=contrast=1.05:saturation=1.06"
