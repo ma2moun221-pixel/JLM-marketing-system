@@ -149,7 +149,7 @@ def sfx_track():
         shimmer=rng.standard_normal(len(t)).astype(np.float32)*np.exp(-t*7)*0.08
         bell=np.sin(2*np.pi*1320*t)*np.exp(-t*4)*0.10
         return (body+shimmer+bell).astype(np.float32)
-    for k,t in enumerate([1.58,3.88]): add(drip(850+60*k),t)   # only two drops land (dry floor, client 2026-12-16)
+    for k,t in enumerate([0.17,1.46,1.96,2.46,2.92,3.83,4.5,5.0,5.46]): add(drip(850+60*(k%2))*0.8,t)   # real AI drops hitting the dried floor (dry_ai_clip.py)
     TR=0.3  # transition whooshes at 30 % (client request 2026-12-16)
     add(whoosh(0.5)*TR,S2[0]/FPS-0.25); add(whoosh(0.55)*TR,S3[0]/FPS-0.3); add(whoosh(0.5,False)*TR,S4[0]/FPS-0.25)
     add(whoosh(0.9)*TR,S3[0]/FPS+0.4)        # liquid rush
@@ -195,7 +195,7 @@ def main():
         if i<S1[1]:
             k=i; z=1.12-0.10*ease_out(k/40)+0.04*ease_inout((k-40)/140)   # punch-in hook settling, then slow push
             if k>=175: z+=0.08*((k-175)/5)**2
-            fr=zoom(Image.fromarray(P1.get(k)),z+0.25,0.52,0.59)   # framed on the drip, landing spot stays above the caption (dry-floor version)
+            fr=zoom(Image.fromarray(P1.get(k)),z,0.5,0.62)
         elif i<S2[1]:
             k=i-S2[0]
             if USE_PHOTO:
