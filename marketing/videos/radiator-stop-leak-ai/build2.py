@@ -63,8 +63,8 @@ Y1,Y2=1150,1400
 CAPS=[ # start,end,y,runs
  (8,85,Y1,[('بقعة',RED),('مي',OW),('تحت',OW),('السيارة؟',OW)]),
  (90,174,Y1,[('ومي',OW),('الرادياتور',OW),('كل',OW),('يوم',OW),('بتنقص؟',RED)]),
- (190,262,Y1,[('بدون',OW),('فك..',YEL)]),
- (268,354,Y1,[('بس',OW),('أضِفه',YEL),('لنظام',OW),('التبريد',OW)]),
+ (190,262,1420,[('بدون',OW),('فك..',YEL)]),
+ (268,354,1420,[('بس',OW),('أضِفه',YEL),('لنظام',OW),('التبريد',OW)]),
  (366,424,Y1,[('بيوصل',OW),('لمكان',OW),('التسريب',RED)]),
  (430,492,Y1,[('وبيسكّر',OW),('الثقوب',YEL),('الصغيرة',YEL)]),
  (505,580,Y2,[('رادياتور',OW),('•',YEL),('برابيج',OW),('•',YEL),('تدفئة',OW),('•',YEL),('مضخة',OW)]),
@@ -139,7 +139,18 @@ def write_wav(path,a):
 
 def main():
     P1=Stream(os.path.join(D,'puddle.mp4'),0,6.0,30)
-    P2=Stream(os.path.join(D,'pour.mp4'),0,6.0,30)
+    photo=os.path.join(D,'application.jpg')
+    USE_PHOTO=os.path.exists(photo)   # official JLM pouring photo replaces the AI pour clip (AI bottle was distorted)
+    if USE_PHOTO:
+        ph=Image.open(photo).convert('RGB')
+        bgp=ph.resize((H,H),Image.BICUBIC).crop(((H-W)//2,0,(H-W)//2+W,H)).filter(ImageFilter.GaussianBlur(40))
+        bgp=Image.eval(bgp,lambda v:int(v*0.45))
+        PS=1440  # photo is square 580px: show it 1440px tall (sides cropped), feathered into a blurred fill
+        fgp=ph.resize((PS,PS),Image.LANCZOS).filter(ImageFilter.UnsharpMask(2,90,2))
+        fmask=Image.new('L',(PS,PS),255); dm=ImageDraw.Draw(fmask)
+        for j in range(140): a=int(255*j/140); dm.line((0,j,PS,j),fill=a); dm.line((0,PS-1-j,PS,PS-1-j),fill=a)
+    else:
+        P2=Stream(os.path.join(D,'pour.mp4'),0,6.0,30)
     P3=Stream(os.path.join(D,'pipe.mp4'),0,3.0,96)   # minterpolated for slow motion
     P4=Stream(os.path.join(D,'hero.mp4'),0,4.0,60)
     # pipe speed ramp: fast rush 0->2.2s in 55 frames, then slow-mo 2.2->3.0s over 80 frames (seal flash ~2.45s)
@@ -156,9 +167,19 @@ def main():
             if k>=175: z+=0.08*((k-175)/5)**2
             fr=zoom(Image.fromarray(P1.get(k)),z,0.5,0.62)
         elif i<S2[1]:
-            k=i-S2[0]; z=1.0+0.05*ease_inout(k/150)
-            if k>=150: z+=0.9*ease_in((k-150)/30)          # dive into the golden stream
-            fr=zoom(Image.fromarray(P2.get(k)),z,0.19,0.46)
+            k=i-S2[0]
+            if USE_PHOTO:
+                z=1.0+0.10*ease_inout(k/180)
+                if k>=150: z+=1.2*ease_in((k-150)/30)      # dive into the filler neck
+                fr=bgp.copy()
+                sz=(int(PS*z),int(PS*z)); fz=fgp.resize(sz,Image.BILINEAR); mz=fmask.resize(sz,Image.BILINEAR)
+                ax,ay=0.40,0.70                               # spout / radiator neck in the photo
+                x=int(W/2-sz[0]*0.48-(z-1)/z*sz[0]*(ax-0.48)); y=int(H/2-sz[1]/2-(z-1)/z*sz[1]*(ay-0.5))
+                fr.paste(fz,(x,y),mz)
+            else:
+                z=1.0+0.05*ease_inout(k/150)
+                if k>=150: z+=0.9*ease_in((k-150)/30)          # dive into the golden stream
+                fr=zoom(Image.fromarray(P2.get(k)),z,0.19,0.46)
         elif i<S3[1]:
             k=i-S3[0]; z=1.18-0.12*ease_out(k/20)+0.06*ease_inout((k-55)/80)
             fr=zoom(Image.fromarray(P3.at(t3[k])),z,0.62,0.42)
@@ -181,7 +202,7 @@ def main():
         '[2:a]atrim=0:6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0.55,afade=t=in:d=0.2,afade=t=out:st=5.6:d=0.4[a2];'
         'anullsrc=r=48000:cl=stereo,atrim=0:12,aformat=sample_fmts=fltp[a3];[a1][a2][a3]concat=n=3:v=0:a=1[amb];'
         '[3:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[s];[amb][s]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5[a]')
-    subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(D,'_v2.mp4'),'-i',os.path.join(D,'puddle.mp4'),'-i',os.path.join(D,'pour.mp4'),
+    subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(D,'_v2.mp4'),'-i',os.path.join(D,'puddle.mp4'),'-i',os.path.join(D,'puddle.mp4'),
         '-i',os.path.join(D,'_sfx.wav'),'-filter_complex',fc,'-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-b:a','192k','-t',str(N/FPS),OUT],check=True)
     print('done',OUT)
 
