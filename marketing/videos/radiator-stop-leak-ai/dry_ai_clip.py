@@ -14,12 +14,11 @@ for s, wt in ((0.9, 0.5), (2.2, 0.8), (5.0, 0.5)):
     z = cv2.GaussianBlur(rng.standard_normal((H, W)).astype(np.float32), (0, 0), s); noise += wt * z / z.std()
 noise /= noise.std()
 pits = cv2.GaussianBlur((rng.random((H, W)) < 0.0015).astype(np.float32), (0, 0), 1.6); pits /= pits.max()
-yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 dec = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', src, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE)
 enc = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                         '-i', src, '-map', '0:v', '-map', '1:a?', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', '-c:a', 'copy', out],
                        stdin=subprocess.PIPE)
-ell = None; amp_s = None; fi = 0
+ell = None; amp_s = None; fi = 0   # ell = previous frame's mask
 while True:
     buf = dec.stdout.read(W * H * 3)
     if len(buf) < W * H * 3: break
@@ -30,18 +29,15 @@ while True:
     m = cv2.morphologyEx(raw, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
     big = 1 + np.argmax(st[1:, 4]) if n > 1 and st[1:, 4].max() > 3000 else None
-    if big is not None:                                   # smoothed ellipse around the puddle
-        (cx, cy), (ew, eh), ang = cv2.fitEllipse(cv2.findNonZero((lab == big).astype(np.uint8)))
-        cur = np.array([cx, cy, ew, eh, ang], np.float32)
-        ell = cur if ell is None else 0.8 * ell + 0.2 * cur
     pud = np.zeros((H, W), np.float32)
-    if ell is not None:
-        cx, cy, ew, eh, ang = ell; a = np.deg2rad(ang)
-        dx, dy = xx - cx, yy - cy
-        u = (dx * np.cos(a) + dy * np.sin(a)) / (ew * 0.5 + 60); v = (-dx * np.sin(a) + dy * np.cos(a)) / (eh * 0.5 + 45)
-        d = np.sqrt(u * u + v * v)
-        pud = np.clip((1.35 - d) / 0.55, 0, 1)            # 1 inside, long soft falloff outside
-        pud = pud * pud * (3 - 2 * pud)
+    if big is not None:                                   # hull of the puddle + a 70 px soft falloff
+        hull = cv2.convexHull(cv2.findNonZero((lab == big).astype(np.uint8)))
+        hm = np.zeros((H, W), np.uint8); cv2.fillConvexPoly(hm, hull, 1)
+        hm = cv2.dilate(hm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41)))
+        dist = cv2.distanceTransform(1 - hm, cv2.DIST_L2, 5)
+        cur = np.clip(1 - dist / 70, 0, 1); cur = cur * cur * (3 - 2 * cur)
+        pud = cur if ell is None else np.maximum(cur, ell * 0.7)
+    ell = pud
     # small blobs (stream / beads): remove unless a kept drop is falling
     keep = any(a0 <= t < a1 for a0, a1 in KEEP)
     small = raw.copy()
@@ -69,6 +65,15 @@ while True:
     if keep and small.any():                             # drop stays on top
         dm = cv2.GaussianBlur(cv2.dilate(small, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.2)[..., None]
         a = a * (1 - dm)
-    out_f = np.clip(base * (1 - a) + fill * a, 0, 255).astype(np.uint8)
+    out_f = np.clip(base * (1 - a) + fill * a, 0, 255)
+    if not keep:                                          # leftover green fringe -> neutral concrete
+        ob, og, orr = out_f[..., 0], out_f[..., 1], out_f[..., 2]
+        gm = np.clip((og - np.maximum(ob, orr) - 6) / 20, 0, 1)
+        out_f[..., 1] = og * (1 - gm) + (ob + orr) / 2 * gm
+    else:
+        ob, og, orr = out_f[..., 0], out_f[..., 1], out_f[..., 2]
+        gm = np.clip((og - np.maximum(ob, orr) - 6) / 20, 0, 1) * (pud > 0.02)
+        out_f[..., 1] = og * (1 - gm) + (ob + orr) / 2 * gm
+    out_f = out_f.astype(np.uint8)
     enc.stdin.write(out_f.tobytes())
 enc.stdin.close(); enc.wait(); print('done', out)
