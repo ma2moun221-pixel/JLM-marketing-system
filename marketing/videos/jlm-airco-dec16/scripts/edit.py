@@ -53,10 +53,10 @@ def o(src):
 
 C1, C2, C3, C4, C5 = o(4.10), o(13.30), o(21.20), o(23.80), o(29.57)
 CUTS = [0.0, C1, C2, C3, C4, C5]
-END_T = o(30.30)          # CTA card (the presenter says the CTA over the banner shot)
+END_T = C5 + 3.0          # presenter + banner shown 3 s, then the CTA card
 SPEECH_END = o(34.26)
-HOLD = 1.6
-DUR = SPEECH_END + HOLD
+CTA_LEN = 4.6
+DUR = END_T + CTA_LEN
 CAP_Y = 0.80 * H          # lower part of the screen (user's choice), above the 12 % Reels UI
 CAN = (0.215 * W, 0.64 * H)
 
@@ -82,8 +82,8 @@ SCRIPT = [
     ("!والعفن الموجود", [26.36, 26.86], 27.22),
     ("في نظام *التدفئة", [27.22, 27.32, 27.64], 28.36),
     ("الموجود بالسيارة", [28.36, 28.80], 29.48),
-    ("#اطلب المنتج من jlmstore.com", [29.60, 30.08, 30.56, 30.70], 31.90),
-    ("#مع توفر التوصيل لكافة المناطق", [31.90, 32.44, 32.82, 33.28, 33.76], 34.26),
+    ("اطلب المنتج من jlmstore.com", [29.60, 30.08, 30.56, 30.70], 31.90),
+    ("مع توفر التوصيل لكافة المناطق", [31.90, 32.44, 32.82, 33.28, 33.76], 34.26),
 ]
 
 
@@ -484,8 +484,8 @@ def zoom(f, t, k):
         sc = 1.0 + 0.04 * ease(u) + 0.08 * ease((t - o(8.25)) / 0.18)
         ax, ay = 0.55 * W, 0.40 * H
     elif k == 2:
-        sc = 1.0 + 0.04 * ease(u) + 0.07 * ease((t - o(16.76)) / 0.18)
-        ax, ay = 0.5 * W, 0.30 * H
+        sc = 1.0 + 0.04 * ease(u) + 0.15 * ease((t - o(16.76)) / 0.18)   # punch-in crops the ceiling lights out
+        ax, ay = 0.5 * W, 0.42 * H
     elif k == 3:
         sc = 1.0 + 0.08 * ease(u)
         ax, ay = 0.42 * W, 0.45 * H
