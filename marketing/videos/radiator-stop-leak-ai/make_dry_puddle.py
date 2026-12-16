@@ -45,7 +45,8 @@ def dry_floor(path):
     sm = np.zeros((H, W), np.uint8); sm[612:700, 358:376] = 255
     return cv2.inpaint(res, sm, 5, cv2.INPAINT_TELEA)
 
-GREEN = (96, 214, 70)
+GREEN = (88, 190, 64)
+K = 1.7                                    # drop size multiplier (reads on a phone)
 def drop_layer(t):
     S = 2; L = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0)); d = ImageDraw.Draw(L)
     def ell(cx, cy, rx, ry, col):
@@ -53,26 +54,26 @@ def drop_layer(t):
     landed = 0
     for k, (tf, t0) in enumerate(DROPS):
         if tf <= t < t0:                                   # bead swells and stretches under the bumper
-            p = (t - tf) / (t0 - tf); r = 1.5 + 3.5 * p ** 0.8; s = 1 + 0.6 * p ** 3
+            p = (t - tf) / (t0 - tf); r = K * (1.5 + 3.5 * p ** 0.8); s = 1 + 0.6 * p ** 3
             ell(OX, OY + r * s * 0.8, r, r * s, GREEN + (230,)); ell(OX - r * 0.35, OY + r * s * 0.5, r * 0.3, r * 0.4, (235, 255, 225, 220))
         elif t0 <= t < t0 + FALL:                          # free fall with a short motion streak
             p = (t - t0) / FALL; y = OY + 4 + (LY - OY - 4) * p * p; v = 2 * p * (LY - OY) / (FALL * FPS)
-            ell(OX, y - v * 0.5, 3.2, 3.6 + v * 0.5, GREEN + (210,)); ell(OX - 1, y - v * 0.5 - 1, 0.9, 1.6, (240, 255, 230, 200))
+            ell(OX, y - v * 0.5, 3.2 * K, 3.6 * K + v * 0.5, GREEN + (205,)); ell(OX - K, y - v * 0.5 - K, 0.9 * K, 1.6 * K, (240, 255, 230, 190))
         if t >= t0 + FALL:
             landed = k + 1; tl = t - t0 - FALL
             if tl < 0.16:                                  # tiny splash
                 for dx, dy in ((-9, -5), (8, -6), (-4, -9), (12, -2)):
-                    q = tl / 0.16; ell(OX + dx * (0.5 + q), LY + dy * q * (1 - q) * 4, 1.3, 1.3, GREEN + (int(220 * (1 - q)),))
+                    q = tl / 0.16; ell(OX + K * dx * (0.5 + q), LY + K * dy * q * (1 - q) * 4, 1.3 * K, 1.3 * K, GREEN + (int(220 * (1 - q)),))
     L = L.resize((W, H), Image.LANCZOS)
     spot = None
     if landed:                                             # wet spot on the dry concrete, grows a little with each drop
         tl = t - DROPS[landed - 1][1] - FALL
-        g = min(1, tl / 0.35); base = 1.0 if landed == 1 else 1.45
-        rx = (10 + 4 * g) * base if landed == 1 else 14 + 6 * g; ry = rx * 0.32
+        g = min(1, tl / 0.35)
+        rx = K * ((10 + 4 * g) if landed == 1 else 14 + 6 * g); ry = rx * 0.32
         spot = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ds = ImageDraw.Draw(spot)
-        ds.ellipse((OX - rx, LY - ry, OX + rx, LY + ry), fill=(20, 40, 18, 150))
-        ds.ellipse((OX - rx * 0.7, LY - ry * 0.7, OX + rx * 0.7, LY + ry * 0.7), fill=(70, 170, 55, 120))
-        ds.ellipse((OX - rx * 0.55, LY - ry * 0.8, OX - rx * 0.05, LY - ry * 0.35), fill=(220, 240, 210, 90))
+        ds.ellipse((OX - rx, LY - ry, OX + rx, LY + ry), fill=(18, 26, 16, 135))
+        ds.ellipse((OX - rx * 0.7, LY - ry * 0.7, OX + rx * 0.7, LY + ry * 0.7), fill=(60, 130, 45, 95))
+        ds.ellipse((OX - rx * 0.55, LY - ry * 0.8, OX - rx * 0.05, LY - ry * 0.35), fill=(215, 235, 205, 70))
         spot = spot.filter(ImageFilter.GaussianBlur(1.2))
     return spot, L
 

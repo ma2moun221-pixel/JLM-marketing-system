@@ -10,7 +10,7 @@ F='aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
 fc=(f'[1:a]{F},atrim={OA}:{OA+XT+0.05},asetpts=PTS-STARTPTS[ma];'
     f'[1:a]{F},atrim={OB+XT}:{OB+DUR},asetpts=PTS-STARTPTS[mb];'
     f'[ma][mb]acrossfade=d=0.05:c1=tri:c2=tri,volume=0.7,apad,atrim=0:{DUR}[m];'
-    f'[2:a]{F}[s];[3:a]{F},atrim=0:6,asetpts=PTS-STARTPTS,volume=0.25,afade=t=out:st=5.6:d=0.4,apad[a];'
+    f'[2:a]{F}[s];[3:a]{F},atrim=0:6,asetpts=PTS-STARTPTS,lowpass=f=300,volume=0.25,afade=t=out:st=5.6:d=0.4,apad[a];'
     f'[m][s][a]amix=inputs=3:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5[o]')
 subprocess.run(['ffmpeg','-y','-v','error','-i',v,'-i',trk,'-i',sfx,'-i',amb,'-filter_complex',fc,'-map','0:v','-map','[o]',
     '-c:v','copy','-c:a','aac','-b:a','192k','-t',str(DUR),out],check=True)
