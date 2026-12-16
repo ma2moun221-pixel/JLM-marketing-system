@@ -53,12 +53,13 @@ while True:
     gray = cv2.cvtColor(res, cv2.COLOR_BGR2GRAY).astype(np.float32)
     hp = gray - cv2.GaussianBlur(gray, (0, 0), 6)
     ok = pud < 0.05
-    rs = np.array([hp[y][ok[y]].std() if ok[y].sum() > 40 else 0 for y in range(0, H, 8)], np.float32)
-    amp = np.clip(np.repeat(rs, 8)[:H], 0, 14)
-    amp = cv2.GaussianBlur(amp.reshape(-1, 1), (1, 61), 0).ravel() * 0.75
+    ys = np.arange(0, H, 8); valid = np.array([ok[y].sum() > 120 for y in ys])
+    rs = np.array([hp[y][ok[y]].std() for y in ys[valid]], np.float32)
+    amp = np.clip(np.interp(np.arange(H), ys[valid], rs), 0, 16).astype(np.float32)   # rows under the puddle borrow from nearest clean rows
+    amp = cv2.GaussianBlur(amp.reshape(-1, 1), (1, 61), 0).ravel() * 0.95
     amp_s = amp if amp_s is None else 0.85 * amp_s + 0.15 * amp
     # keep the original grain where the mask is soft; only add synthetic grain where it is opaque
-    fill = low + (noise * amp_s[:, None] - pits * 45)[..., None] * np.clip(pud * 2 - 1, 0, 1)[..., None]
+    fill = low + (noise * amp_s[:, None] - pits * 25)[..., None] * np.clip(pud * 2 - 1, 0, 1)[..., None]
     a = pud[..., None]
     base = res.astype(np.float32); base_hp = base - cv2.GaussianBlur(base, (0, 0), 6)
     fill = fill + base_hp * (1 - np.clip(pud * 2 - 1, 0, 1))[..., None]   # carry real texture into the falloff
