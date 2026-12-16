@@ -9,7 +9,7 @@ W,H,FPS=1080,1920,30
 YEL=(250,184,23); CH=(37,39,41); OW=(241,240,236); SIL=(192,196,199); RED=(229,72,77)
 AR_B=os.path.join(D,'helveticaneueltarabic-bold.ttf'); LAT=os.path.join(D,'AlbertSans.ttf')
 # segment frame ranges
-S1,S2,S3,S4=(0,180),(180,360),(360,495),(495,720); N=720
+S1,S2,S3,S4,S5=(0,180),(180,360),(360,495),(495,720),(720,870); N=870  # S5 = JLM end card
 SEAL=455  # frame where the seal flash lands (after ramp)
 def far(p,s): return ImageFont.truetype(p,s,layout_engine=ImageFont.Layout.RAQM)
 def flat(p,s,wt=900):
@@ -103,6 +103,28 @@ def vignette():
     v=Image.new('RGBA',(W,H),(0,0,0,150)); v.putalpha(Image.eval(m,lambda x:int((255-x)*0.55))); return v
 VIG=vignette()
 
+# ---------- JLM end card (from build.py) + yellow drop transition ----------
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import build as E   # same <dir> argument: fonts, logo_on_dark.png, bottle.png
+DROP0,DROP1,COVER,REVEAL=706,716,724,732
+def drop_shape(r):
+    L=Image.new('RGBA',(int(r*2.2)+4,int(r*3.2)+4)); d=ImageDraw.Draw(L); cx=L.size[0]/2; cy=L.size[1]-r*1.1
+    d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=YEL+(255,)); d.polygon([(cx-r*0.92,cy-r*0.4),(cx,cy-r*2.9),(cx+r*0.92,cy-r*0.4)],fill=YEL+(255,))
+    return L
+DROP=drop_shape(60)
+def drop_transition(fr,i):
+    if DROP0<=i<DROP1:                      # drop falls to the centre
+        t=ease_in((i-DROP0)/(DROP1-DROP0)); y=-300+(H*0.5+300)*t
+        fr.alpha_composite(DROP,(int(W/2-DROP.size[0]/2),int(y-DROP.size[1])))
+    elif DROP1<=i<COVER:                    # splash: yellow circle covers the frame
+        t=ease_out((i-DROP1)/(COVER-DROP1)); r=60+t*1200
+        L=Image.new('RGBA',(W,H)); ImageDraw.Draw(L).ellipse((W/2-r,H/2-r,W/2+r,H/2+r),fill=YEL+(255,)); fr.alpha_composite(L)
+def end_frame(i):
+    fr=E.end_card(i-COVER+2).convert('RGBA') if i>=COVER else None
+    if fr is not None and i<REVEAL:
+        flash(fr,1-ease_out((i-COVER)/(REVEAL-COVER)))
+    return fr
+
 # ---------- sound (synthesised SFX + clip ambience) ----------
 SR=48000
 def sfx_track():
@@ -128,10 +150,12 @@ def sfx_track():
         bell=np.sin(2*np.pi*1320*t)*np.exp(-t*4)*0.10
         return (body+shimmer+bell).astype(np.float32)
     for k,t in enumerate([0.55,1.75,2.95,4.15,5.35]): add(drip(850+60*(k%2)),t)
-    add(whoosh(0.5),S2[0]/FPS-0.25); add(whoosh(0.55),S3[0]/FPS-0.3); add(whoosh(0.5,False),S4[0]/FPS-0.25)
-    add(whoosh(0.9),S3[0]/FPS+0.4)           # liquid rush
+    TR=0.3  # transition whooshes at 30 % (client request 2026-12-16)
+    add(whoosh(0.5)*TR,S2[0]/FPS-0.25); add(whoosh(0.55)*TR,S3[0]/FPS-0.3); add(whoosh(0.5,False)*TR,S4[0]/FPS-0.25)
+    add(whoosh(0.9)*TR,S3[0]/FPS+0.4)        # liquid rush
+    add(whoosh(0.4)*TR,DROP0/FPS); add(drip(520)*0.8,DROP1/FPS)   # yellow drop lands
     add(hit(),SEAL/FPS-0.02)                  # the seal
-    add(hit()*0.7,TS/FPS)                     # title
+    add(hit()*0.5,TS/FPS)                     # title
     return a
 def write_wav(path,a):
     a=np.clip(a,-1,1); st=np.stack([a,a],1); pcm=(st*32767).astype('<i2')
@@ -195,9 +219,14 @@ def main():
         elif i<S3[1]:
             k=i-S3[0]; z=1.18-0.12*ease_out(k/20)+0.06*ease_inout((k-55)/80)
             fr=zoom(Image.fromarray(P3.at(t3[k])),z,0.62,0.42)
-        else:
-            k=i-S4[0]; z=1.10-0.10*ease_out(k/n4*1.6)
+        elif i<COVER:
+            k=min(i-S4[0],n4-1); z=1.10-0.10*ease_out(k/n4*1.6)
             fr=zoom(Image.fromarray(P4.at(4.0*k/(n4-1))),z)
+        else:
+            fr=None
+        if fr is None:
+            fr=end_frame(i)
+            enc.stdin.write(fr.convert('RGB').tobytes()); continue
         fr=fr.convert('RGBA'); fr.alpha_composite(VIG)
         # transitions
         for cut,dur,amp in ((S2[0],5,0.55),(S3[0],7,0.85),(S4[0],8,0.95)):
@@ -205,17 +234,19 @@ def main():
             if -2<=k<dur: flash(fr,amp*(1-max(k,0)/dur) if k>=0 else amp*0.5)
         k=i-SEAL
         if 0<=k<8: flash(fr,0.35*(1-k/8))
-        draw_caption(fr,i); draw_title(fr,i)
+        draw_caption(fr,i); draw_title(fr,i); drop_transition(fr,i)
         enc.stdin.write(fr.convert('RGB').tobytes())
         if i%60==0: print('frame',i,flush=True)
     enc.stdin.close(); enc.wait()
     write_wav(os.path.join(D,'_sfx.wav'),sfx_track())
-    fc=('[1:a]atrim=0:6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0.55,afade=t=out:st=5.7:d=0.3[a1];'
-        '[2:a]atrim=0:6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0.55,afade=t=in:d=0.2,afade=t=out:st=5.6:d=0.4[a2];'
-        'anullsrc=r=48000:cl=stereo,atrim=0:12,aformat=sample_fmts=fltp[a3];[a1][a2][a3]concat=n=3:v=0:a=1[amb];'
-        '[3:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[s];[amb][s]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5[a]')
-    subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(D,'_v2.mp4'),'-i',os.path.join(D,'puddle.mp4'),'-i',os.path.join(D,'puddle.mp4'),
-        '-i',os.path.join(D,'_sfx.wav'),'-filter_complex',fc,'-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-b:a','192k','-t',str(N/FPS),OUT],check=True)
+    mus=os.path.join(D,'_music.wav')
+    subprocess.run([sys.executable,os.path.join(os.path.dirname(os.path.abspath(__file__)),'music.py'),mus,str(N/FPS),str(SEAL/FPS)],check=True)
+    F='aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
+    fc=(f'[1:a]{F},volume=0.8[m];[2:a]{F}[s];'
+        f'[3:a]{F},atrim=0:6,asetpts=PTS-STARTPTS,volume=0.25,afade=t=out:st=5.6:d=0.4,apad[a];'
+        f'[m][s][a]amix=inputs=3:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5[o]')
+    subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(D,'_v2.mp4'),'-i',mus,'-i',os.path.join(D,'_sfx.wav'),'-i',os.path.join(D,'puddle.mp4'),
+        '-filter_complex',fc,'-map','0:v','-map','[o]','-c:v','copy','-c:a','aac','-b:a','192k','-t',str(N/FPS),OUT],check=True)
     print('done',OUT)
 
 if __name__=='__main__':
