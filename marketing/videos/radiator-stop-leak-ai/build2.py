@@ -1,0 +1,193 @@
+# JLM Radiator Stop Leak, «من البقعة للحل» 24s AI reel, no CTA end card.
+# Shots (Higgsfield, Grok Video 1.5 Lite): puddle.mp4, pour.mp4 (new) + pipe.mp4, hero.mp4 (first edit).
+# Usage: python3 build2.py <dir with clips + JLM fonts> <out.mp4> [stills]
+import sys, os, subprocess, math, wave
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+D=sys.argv[1]; OUT=sys.argv[2]
+W,H,FPS=1080,1920,30
+YEL=(250,184,23); CH=(37,39,41); OW=(241,240,236); SIL=(192,196,199); RED=(229,72,77)
+AR_B=os.path.join(D,'helveticaneueltarabic-bold.ttf'); LAT=os.path.join(D,'AlbertSans.ttf')
+# segment frame ranges
+S1,S2,S3,S4=(0,180),(180,360),(360,495),(495,720); N=720
+SEAL=455  # frame where the seal flash lands (after ramp)
+def far(p,s): return ImageFont.truetype(p,s,layout_engine=ImageFont.Layout.RAQM)
+def flat(p,s,wt=900):
+    f=ImageFont.truetype(p,s)
+    try: f.set_variation_by_axes([wt])
+    except Exception: pass
+    return f
+def clamp(t): return min(max(t,0),1)
+def ease_out(t): t=clamp(t); return 1-(1-t)**3
+def ease_in(t): t=clamp(t); return t**3
+def ease_inout(t): t=clamp(t); return t*t*(3-2*t)
+def back(t): t=clamp(t); c=2.2; return 1+(c+1)*(t-1)**3+c*(t-1)**2
+
+def decode(path,start,length,fps):
+    """decode [start,start+length]s, motion-interpolated to fps, cover-cropped to 1080x1920"""
+    vf=f'trim={start}:{start+length},setpts=PTS-STARTPTS,'
+    vf+=(f'minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,' if fps>30 else f'fps={fps},')
+    vf+=f'scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}'
+    p=subprocess.Popen(['ffmpeg','-v','error','-i',path,'-vf',vf,'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
+    fr=[]
+    while True:
+        b=p.stdout.read(W*H*3)
+        if len(b)<W*H*3: break
+        fr.append(np.frombuffer(b,np.uint8).reshape(H,W,3))
+    p.wait(); return fr
+
+def sample(frames,src_fps,times):  # times in source seconds
+    return [frames[min(len(frames)-1,int(round(t*src_fps)))] for t in times]
+
+def zoom(img,z,cx=0.5,cy=0.5):
+    if abs(z-1)<1e-3: return img
+    w,h=W/z,H/z; x=min(max(cx*W-w/2,0),W-w); y=min(max(cy*H-h/2,0),H-h)
+    return img.resize((W,H),Image.BILINEAR,box=(x,y,x+w,y+h))
+
+# ---------- captions ----------
+def caption_img(runs,size=66):
+    f=far(AR_B,size); gap=int(size*0.28)
+    ws=[f.getbbox(t) for t,_ in runs]; widths=[b[2]-b[0] for b in ws]
+    tw=sum(widths)+gap*(len(runs)-1); asc,desc=f.getmetrics(); th=asc+desc
+    px,py=44,26; bw,bh=tw+2*px,th+2*py
+    L=Image.new('RGBA',(bw+80,bh+80)); d=ImageDraw.Draw(L)
+    sh=Image.new('RGBA',L.size); ImageDraw.Draw(sh).rounded_rectangle((40,48,40+bw,48+bh),30,fill=(0,0,0,140)); L.alpha_composite(sh.filter(ImageFilter.GaussianBlur(14)))
+    d.rounded_rectangle((40,40,40+bw,40+bh),30,fill=CH+(215,),outline=SIL+(110,),width=2)
+    top=min(b[1] for b in ws); bot=max(b[3] for b in ws); ty=40+py+(th-(bot-top))//2-top
+    x=40+px+tw
+    for (t,c),b,w in zip(runs,ws,widths):
+        x-=w; d.text((x-b[0],ty),t,font=f,fill=c); x-=gap
+    return L
+Y1,Y2=1150,1400
+CAPS=[ # start,end,y,runs
+ (8,85,Y1,[('بقعة',RED),('مي',OW),('تحت',OW),('السيارة؟',OW)]),
+ (90,174,Y1,[('ومي',OW),('الرادياتور',OW),('كل',OW),('يوم',OW),('بتنقص؟',RED)]),
+ (190,262,Y1,[('بدون',OW),('فك..',YEL)]),
+ (268,354,Y1,[('بس',OW),('أضِفه',YEL),('لنظام',OW),('التبريد',OW)]),
+ (366,424,Y1,[('بيوصل',OW),('لمكان',OW),('التسريب',RED)]),
+ (430,492,Y1,[('وبيسكّر',OW),('الثقوب',YEL),('الصغيرة',YEL)]),
+ (505,580,Y2,[('رادياتور',OW),('•',YEL),('برابيج',OW),('•',YEL),('تدفئة',OW),('•',YEL),('مضخة',OW)]),
+ (585,652,Y2,[('بينظّف',OW),('الأكسدة',YEL),('وبينعش',OW),('اللبادات',YEL)]),
+]
+CAP_IMG=[caption_img(r) for *_,r in CAPS]
+def with_alpha(im,a):
+    if a>=1: return im
+    im=im.copy(); im.putalpha(im.getchannel('A').point(lambda v:int(v*a))); return im
+def draw_caption(fr,i):
+    for (s,e,y,_),im in zip(CAPS,CAP_IMG):
+        if s<=i<=e:
+            k=i-s; sc=back(k/8); a=min(1,k/4,(e-i)/4)
+            im2=im.resize((max(1,int(im.size[0]*sc)),max(1,int(im.size[1]*sc))),Image.BILINEAR)
+            im2=with_alpha(im2,a); fr.alpha_composite(im2,(int(W/2-im2.size[0]/2),int(y-im2.size[1]/2)))
+
+# ---------- closing title over the hero bottle (no CTA) ----------
+def title_layer():
+    f=flat(LAT,72); t='RADIATOR STOP LEAK'; b=f.getbbox(t); w,h=b[2]-b[0],b[3]-b[1]
+    L=Image.new('RGBA',(w+80,h+120)); 
+    s=Image.new('RGBA',L.size); ImageDraw.Draw(s).text((40-b[0],46-b[1]),t,font=f,fill=(0,0,0,200)); L.alpha_composite(s.filter(ImageFilter.GaussianBlur(12)))
+    d=ImageDraw.Draw(L); d.text((40-b[0],40-b[1]),t,font=f,fill=YEL)
+    d.rectangle((40+w//2-60,40+h+28,40+w//2+60,40+h+34),fill=YEL)  # small yellow rule
+    return L
+TITLE=title_layer(); TS=660
+def draw_title(fr,i):
+    if i<TS: return
+    k=i-TS; sc=back(k/10); a=min(1,k/5)
+    im=TITLE.resize((max(1,int(TITLE.size[0]*sc)),max(1,int(TITLE.size[1]*sc))),Image.BILINEAR)
+    fr.alpha_composite(with_alpha(im,a),(int(W/2-im.size[0]/2),int(Y2-im.size[1]/2)))
+
+def flash(fr,a):
+    if a>0: fr.alpha_composite(Image.new('RGBA',(W,H),YEL+(int(255*min(a,1)),)))
+def vignette():
+    m=Image.new('L',(W,H),0); ImageDraw.Draw(m).ellipse((-250,-150,W+250,H+150),fill=255); m=m.filter(ImageFilter.GaussianBlur(220))
+    v=Image.new('RGBA',(W,H),(0,0,0,150)); v.putalpha(Image.eval(m,lambda x:int((255-x)*0.55))); return v
+VIG=vignette()
+
+# ---------- sound (synthesised SFX + clip ambience) ----------
+SR=48000
+def sfx_track():
+    n=int(SR*N/FPS); a=np.zeros(n,np.float32); rng=np.random.default_rng(3)
+    def add(sig,t):
+        s=int(t*SR); e=min(n,s+len(sig)); a[s:e]+=sig[:e-s]
+    def drip(f0=900):
+        t=np.arange(int(SR*0.18))/SR; f=f0*np.exp(-t*9)+f0*0.6
+        return (np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-t*28)*0.35).astype(np.float32)
+    def whoosh(d=0.45,up=True):
+        L=int(SR*d); x=rng.standard_normal(L).astype(np.float32)
+        env=np.sin(np.linspace(0,np.pi,L))**2
+        # crude band sweep: moving average with changing window
+        out=np.zeros(L,np.float32); win=np.linspace(40,6,L) if up else np.linspace(6,40,L)
+        cs=np.cumsum(np.concatenate([[0],x]))
+        for j in range(L):
+            w=int(win[j]); out[j]=(cs[j+1]-cs[max(0,j+1-w)])/w
+        return out*env*0.9
+    def hit():
+        t=np.arange(int(SR*1.2))/SR
+        body=np.sin(2*np.pi*55*t)*np.exp(-t*5)*0.6
+        shimmer=rng.standard_normal(len(t)).astype(np.float32)*np.exp(-t*7)*0.08
+        bell=np.sin(2*np.pi*1320*t)*np.exp(-t*4)*0.10
+        return (body+shimmer+bell).astype(np.float32)
+    for k,t in enumerate([0.55,1.75,2.95,4.15,5.35]): add(drip(850+60*(k%2)),t)
+    add(whoosh(0.5),S2[0]/FPS-0.25); add(whoosh(0.55),S3[0]/FPS-0.3); add(whoosh(0.5,False),S4[0]/FPS-0.25)
+    add(whoosh(0.9),S3[0]/FPS+0.4)           # liquid rush
+    add(hit(),SEAL/FPS-0.02)                  # the seal
+    add(hit()*0.7,TS/FPS)                     # title
+    return a
+def write_wav(path,a):
+    a=np.clip(a,-1,1); st=np.stack([a,a],1); pcm=(st*32767).astype('<i2')
+    with wave.open(path,'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
+
+def main():
+    P1=decode(os.path.join(D,'puddle.mp4'),0,6.0,30)
+    P2=decode(os.path.join(D,'pour.mp4'),0,6.0,30)
+    P3=decode(os.path.join(D,'pipe.mp4'),0,3.0,96)   # minterpolated for slow motion
+    P4=decode(os.path.join(D,'hero.mp4'),0,4.0,60)
+    # pipe speed ramp: fast rush 0->2.2s in 55 frames, then slow-mo 2.2->3.0s over 80 frames (seal flash ~2.45s)
+    n3=S3[1]-S3[0]; t3=[]
+    for k in range(n3):
+        if k<55: t3.append(2.2*ease_in(k/55)**0.6 if k else 0)
+        else: t3.append(2.2+0.8*((k-55)/(n3-55)))
+    F3=sample(P3,96,t3)
+    n4=S4[1]-S4[0]; F4=sample(P4,60,[4.0*k/(n4-1) for k in range(n4)])
+    enc=subprocess.Popen(['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-',
+        '-c:v','libx264','-preset','medium','-crf','18','-pix_fmt','yuv420p',os.path.join(D,'_v2.mp4')],stdin=subprocess.PIPE)
+    for i in range(N):
+        if i<S1[1]:
+            k=i; z=1.12-0.10*ease_out(k/40)+0.04*ease_inout((k-40)/140)   # punch-in hook settling, then slow push
+            if k>=175: z+=0.08*((k-175)/5)**2
+            fr=zoom(Image.fromarray(P1[min(k,len(P1)-1)]),z,0.5,0.62)
+        elif i<S2[1]:
+            k=i-S2[0]; z=1.0+0.05*ease_inout(k/150)
+            if k>=150: z+=0.9*ease_in((k-150)/30)          # dive into the golden stream
+            fr=zoom(Image.fromarray(P2[min(k,len(P2)-1)]),z,0.19,0.46)
+        elif i<S3[1]:
+            k=i-S3[0]; z=1.18-0.12*ease_out(k/20)+0.06*ease_inout((k-55)/80)
+            fr=zoom(Image.fromarray(F3[k]),z,0.62,0.42)
+        else:
+            k=i-S4[0]; z=1.10-0.10*ease_out(k/n4*1.6)
+            fr=zoom(Image.fromarray(F4[k]),z)
+        fr=fr.convert('RGBA'); fr.alpha_composite(VIG)
+        # transitions
+        for cut,dur,amp in ((S2[0],5,0.55),(S3[0],7,0.85),(S4[0],8,0.95)):
+            k=i-cut
+            if -2<=k<dur: flash(fr,amp*(1-max(k,0)/dur) if k>=0 else amp*0.5)
+        k=i-SEAL
+        if 0<=k<8: flash(fr,0.35*(1-k/8))
+        draw_caption(fr,i); draw_title(fr,i)
+        enc.stdin.write(fr.convert('RGB').tobytes())
+        if i%60==0: print('frame',i,flush=True)
+    enc.stdin.close(); enc.wait()
+    write_wav(os.path.join(D,'_sfx.wav'),sfx_track())
+    fc=('[1:a]atrim=0:6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0.55,afade=t=out:st=5.7:d=0.3[a1];'
+        '[2:a]atrim=0:6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0.55,afade=t=in:d=0.2,afade=t=out:st=5.6:d=0.4[a2];'
+        'anullsrc=r=48000:cl=stereo,atrim=0:12,aformat=sample_fmts=fltp[a3];[a1][a2][a3]concat=n=3:v=0:a=1[amb];'
+        '[3:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[s];[amb][s]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5[a]')
+    subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(D,'_v2.mp4'),'-i',os.path.join(D,'puddle.mp4'),'-i',os.path.join(D,'pour.mp4'),
+        '-i',os.path.join(D,'_sfx.wav'),'-filter_complex',fc,'-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-b:a','192k','-t',str(N/FPS),OUT],check=True)
+    print('done',OUT)
+
+if __name__=='__main__':
+    if len(sys.argv)>3 and sys.argv[3]=='stills':
+        for j,im in enumerate(CAP_IMG): im.save(os.path.join(D,f'_c{j}.png'))
+        fr=Image.new('RGBA',(W,H),(60,60,60,255)); draw_title(fr,TS+20); fr.convert('RGB').resize((540,960)).save(os.path.join(D,'_title.jpg'))
+        write_wav(os.path.join(D,'_sfx.wav'),sfx_track())
+    else: main()
