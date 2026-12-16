@@ -530,7 +530,7 @@ def main():
     pB = Pairs([(o(17.78), o(19.16), o(21.12), ("mold", RED, "عفن ورطوبة"), ("fan", YEL, "تنظيف المكيف"))], 0.655 * H)
     pC = Pairs([(o(24.16), o(26.36), o(29.40), ("smell", RED, "روائح كريهة"), ("spray", YEL, "تنظيف بالرغوة"))], 0.235 * H)
     tag, tag_t = product_tag(), (o(21.66), C4 + 0.3)
-    logo = O.logo_layer(200, shadow=0.45)
+    logo = O.logo_layer(200)
     end = EndCard(END_T)
 
     filt = (f"[0:v]trim={S0}:{GAP_A},setpts=PTS-STARTPTS[a];[0:v]trim={GAP_B},setpts=PTS-STARTPTS[b];"
