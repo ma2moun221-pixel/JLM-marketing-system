@@ -526,8 +526,8 @@ def main():
     T3 = MatteReveal("matte_scale_wipe_LQ.mov", C3, 0.45, 3, 40, sharpen=True)     # presenter → foam in the vent
     T5 = MatteReveal("matte_square_slide_4K.mov", C5, 0.45, 17, 61)                # in the car → banner
     pre2 = read_frames(a.src, GAP_B - 0.40, 0.40)        # presenter shot frames that play under T2
-    pA = Pairs([(o(15.14), o(16.32), o(17.02), ("clock", SIL, "تختفي خلال دقائق"), ("check", YEL, "أمر طبيعي"))], 0.655 * H)
-    pB = Pairs([(o(17.78), o(20.64), o(21.10), ("mold", RED, "عفن ورطوبة"), ("fan", YEL, "تنظيف المكيف"))], 0.655 * H)
+    pA = Pairs([(o(14.46), o(15.88), o(17.50), ("clock", SIL, "تختفي خلال دقائق"), ("check", YEL, "أمر طبيعي"))], 0.655 * H)
+    pB = Pairs([(o(17.78), o(19.16), o(21.12), ("mold", RED, "عفن ورطوبة"), ("fan", YEL, "تنظيف المكيف"))], 0.655 * H)
     pC = Pairs([(o(24.16), o(26.36), o(29.40), ("smell", RED, "روائح كريهة"), ("spray", YEL, "تنظيف بالرغوة"))], 0.235 * H)
     tag, tag_t = product_tag(), (o(21.66), C4 + 0.3)
     logo = O.logo_layer(200, shadow=0.45)
