@@ -149,6 +149,12 @@ def main():
         fgp=ph.resize((PS,PS),Image.LANCZOS).filter(ImageFilter.UnsharpMask(2,90,2))
         fmask=Image.new('L',(PS,PS),255); dm=ImageDraw.Draw(fmask)
         for j in range(140): a=int(255*j/140); dm.line((0,j,PS,j),fill=a); dm.line((0,PS-1-j,PS,PS-1-j),fill=a)
+        # 3s Higgsfield clip animated from that photo (1:1), played at half speed with motion interpolation
+        POUR3=os.path.join(D,'pour3.mp4')
+        P2V=None
+        if os.path.exists(POUR3):
+            P2V=subprocess.Popen(['ffmpeg','-v','error','-i',POUR3,'-vf',f'trim=0:3,setpts=2*(PTS-STARTPTS),minterpolate=fps=30:mi_mode=mci:mc_mode=aobmc:vsbmc=1,scale={PS}:{PS}:flags=lanczos,unsharp=5:5:0.6',
+                '-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     else:
         P2=Stream(os.path.join(D,'pour.mp4'),0,6.0,30)
     P3=Stream(os.path.join(D,'pipe.mp4'),0,3.0,96)   # minterpolated for slow motion
@@ -172,6 +178,9 @@ def main():
                 z=1.0+0.10*ease_inout(k/180)
                 if k>=150: z+=1.2*ease_in((k-150)/30)      # dive into the filler neck
                 fr=bgp.copy()
+                if P2V is not None:
+                    b=P2V.stdout.read(PS*PS*3)
+                    if len(b)==PS*PS*3: fgp=Image.fromarray(np.frombuffer(b,np.uint8).reshape(PS,PS,3))
                 sz=(int(PS*z),int(PS*z)); fz=fgp.resize(sz,Image.BILINEAR); mz=fmask.resize(sz,Image.BILINEAR)
                 ax,ay=0.40,0.70                               # spout / radiator neck in the photo
                 x=int(W/2-sz[0]*0.48-(z-1)/z*sz[0]*(ax-0.48)); y=int(H/2-sz[1]/2-(z-1)/z*sz[1]*(ay-0.5))
