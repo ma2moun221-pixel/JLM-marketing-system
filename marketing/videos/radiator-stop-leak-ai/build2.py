@@ -175,8 +175,11 @@ def main():
         elif i<S2[1]:
             k=i-S2[0]
             if USE_PHOTO:
-                z=1.0+0.10*ease_inout(k/180)
-                if k>=150: z+=1.2*ease_in((k-150)/30)      # dive into the filler neck
+                if P2V is None:
+                    z=1.0+0.10*ease_inout(k/180)
+                    if k>=150: z+=1.2*ease_in((k-150)/30)      # dive into the filler neck
+                else:  # the clip already pushes in; only a short dive at the end
+                    z=1.0+(0.6*ease_in((k-155)/25) if k>=155 else 0)
                 fr=bgp.copy()
                 if P2V is not None:
                     b=P2V.stdout.read(PS*PS*3)
