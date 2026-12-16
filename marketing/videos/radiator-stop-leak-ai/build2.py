@@ -23,21 +23,22 @@ def ease_in(t): t=clamp(t); return t**3
 def ease_inout(t): t=clamp(t); return t*t*(3-2*t)
 def back(t): t=clamp(t); c=2.2; return 1+(c+1)*(t-1)**3+c*(t-1)**2
 
-def decode(path,start,length,fps):
-    """decode [start,start+length]s, motion-interpolated to fps, cover-cropped to 1080x1920"""
-    vf=f'trim={start}:{start+length},setpts=PTS-STARTPTS,'
-    vf+=(f'minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,' if fps>30 else f'fps={fps},')
-    vf+=f'scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}'
-    p=subprocess.Popen(['ffmpeg','-v','error','-i',path,'-vf',vf,'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
-    fr=[]
-    while True:
-        b=p.stdout.read(W*H*3)
-        if len(b)<W*H*3: break
-        fr.append(np.frombuffer(b,np.uint8).reshape(H,W,3))
-    p.wait(); return fr
-
-def sample(frames,src_fps,times):  # times in source seconds
-    return [frames[min(len(frames)-1,int(round(t*src_fps)))] for t in times]
+class Stream:
+    """decode [start,start+length]s (motion-interpolated when fps>30), cover-cropped to 1080x1920.
+    get(idx) needs non-decreasing idx, so only one frame is held in memory."""
+    def __init__(self,path,start,length,fps):
+        vf=f'trim={start}:{start+length},setpts=PTS-STARTPTS,'
+        vf+=(f'minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,' if fps>30 else f'fps={fps},')
+        vf+=f'scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}'
+        self.p=subprocess.Popen(['ffmpeg','-v','error','-i',path,'-vf',vf,'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
+        self.fps=fps; self.i=-1; self.cur=None
+    def get(self,idx):
+        while self.i<idx:
+            b=self.p.stdout.read(W*H*3)
+            if len(b)<W*H*3: break
+            self.cur=np.frombuffer(b,np.uint8).reshape(H,W,3); self.i+=1
+        return self.cur
+    def at(self,t): return self.get(int(round(t*self.fps)))
 
 def zoom(img,z,cx=0.5,cy=0.5):
     if abs(z-1)<1e-3: return img
@@ -137,34 +138,33 @@ def write_wav(path,a):
     with wave.open(path,'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
 
 def main():
-    P1=decode(os.path.join(D,'puddle.mp4'),0,6.0,30)
-    P2=decode(os.path.join(D,'pour.mp4'),0,6.0,30)
-    P3=decode(os.path.join(D,'pipe.mp4'),0,3.0,96)   # minterpolated for slow motion
-    P4=decode(os.path.join(D,'hero.mp4'),0,4.0,60)
+    P1=Stream(os.path.join(D,'puddle.mp4'),0,6.0,30)
+    P2=Stream(os.path.join(D,'pour.mp4'),0,6.0,30)
+    P3=Stream(os.path.join(D,'pipe.mp4'),0,3.0,96)   # minterpolated for slow motion
+    P4=Stream(os.path.join(D,'hero.mp4'),0,4.0,60)
     # pipe speed ramp: fast rush 0->2.2s in 55 frames, then slow-mo 2.2->3.0s over 80 frames (seal flash ~2.45s)
     n3=S3[1]-S3[0]; t3=[]
     for k in range(n3):
         if k<55: t3.append(2.2*ease_in(k/55)**0.6 if k else 0)
         else: t3.append(2.2+0.8*((k-55)/(n3-55)))
-    F3=sample(P3,96,t3)
-    n4=S4[1]-S4[0]; F4=sample(P4,60,[4.0*k/(n4-1) for k in range(n4)])
+    n4=S4[1]-S4[0]
     enc=subprocess.Popen(['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-',
         '-c:v','libx264','-preset','medium','-crf','18','-pix_fmt','yuv420p',os.path.join(D,'_v2.mp4')],stdin=subprocess.PIPE)
     for i in range(N):
         if i<S1[1]:
             k=i; z=1.12-0.10*ease_out(k/40)+0.04*ease_inout((k-40)/140)   # punch-in hook settling, then slow push
             if k>=175: z+=0.08*((k-175)/5)**2
-            fr=zoom(Image.fromarray(P1[min(k,len(P1)-1)]),z,0.5,0.62)
+            fr=zoom(Image.fromarray(P1.get(k)),z,0.5,0.62)
         elif i<S2[1]:
             k=i-S2[0]; z=1.0+0.05*ease_inout(k/150)
             if k>=150: z+=0.9*ease_in((k-150)/30)          # dive into the golden stream
-            fr=zoom(Image.fromarray(P2[min(k,len(P2)-1)]),z,0.19,0.46)
+            fr=zoom(Image.fromarray(P2.get(k)),z,0.19,0.46)
         elif i<S3[1]:
             k=i-S3[0]; z=1.18-0.12*ease_out(k/20)+0.06*ease_inout((k-55)/80)
-            fr=zoom(Image.fromarray(F3[k]),z,0.62,0.42)
+            fr=zoom(Image.fromarray(P3.at(t3[k])),z,0.62,0.42)
         else:
             k=i-S4[0]; z=1.10-0.10*ease_out(k/n4*1.6)
-            fr=zoom(Image.fromarray(F4[k]),z)
+            fr=zoom(Image.fromarray(P4.at(4.0*k/(n4-1))),z)
         fr=fr.convert('RGBA'); fr.alpha_composite(VIG)
         # transitions
         for cut,dur,amp in ((S2[0],5,0.55),(S3[0],7,0.85),(S4[0],8,0.95)):
