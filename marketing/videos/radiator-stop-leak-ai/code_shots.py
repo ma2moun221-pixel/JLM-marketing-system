@@ -82,6 +82,9 @@ class Tube:
         for j in range(1, n):
             if st[j, 4] > 40: keep[lab == j] = 1
         self.crack = keep
+        dil = cv2.dilate(keep, np.ones((7, 7), np.uint8))
+        self.filled = cv2.inpaint(self.im.astype(np.uint8), dil * 255, 5, cv2.INPAINT_TELEA).astype(np.float32)
+        self.film = cv2.GaussianBlur(cv2.dilate(keep, np.ones((11, 11), np.uint8)).astype(np.float32), (0, 0), 2.5)
         self.cdist = np.hypot(XX - cx, YY - cy)                 # film grows from the centre outward
         self.cx, self.cy = cx, cy
         r, gg, b = [self.im[..., i] for i in range(3)]
@@ -104,22 +107,23 @@ class Tube:
         # seep: a tiny bead of coolant at the crack lip, stops after the seal
         seep = 1 - _ease((k - seal_k) / 12)
         if seep > 0:
-            br = 7 + 3 * np.sin(t * 5)
+            br = 10 + 3 * np.sin(t * 5)
             by = self.cy + 14 + 6 * ((t * 0.6) % 1)
             bead = np.exp(-(((XX - self.cx + 12) / br) ** 2 + ((YY - by) / (br * 1.3)) ** 2))
             bead = np.clip(bead * 1.6, 0, 1) * 0.8 * seep
             out = out * (1 - bead[..., None]) + np.array([70, 170, 70], np.float32) * bead[..., None]
             hl = np.exp(-(((XX - self.cx + 15) / 2.5) ** 2 + ((YY - by + 3) / 3) ** 2)) * seep
             out = out + 160 * hl[..., None]
-        # thin dark film sealing the crack, grows along it from the centre
-        fp = _ease((k - seal_k + 8) / 22)
+        # thin dark film seals the crack: the crack fills in (blend to a crack-free plate) under a faint dark sheen
+        fp = _ease((k - seal_k + 6) / 24)
         if fp > 0:
-            grow = (self.cdist < 30 + 260 * fp).astype(np.float32)
-            film = cv2.GaussianBlur(cv2.dilate(self.crack, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3) * grow
-            film = np.clip(film * 1.4, 0, 1) * 0.75
-            out = out * (1 - film[..., None]) + np.array([16, 20, 18], np.float32) * film[..., None]
-            sheen = cv2.GaussianBlur(np.roll(film, -3, axis=0), (0, 0), 1.5) * 0.35
-            out = out + 120 * sheen[..., None] * (1 - film[..., None])
+            grow = np.clip((30 + 260 * fp - self.cdist) / 40, 0, 1)
+            m = self.film * grow
+            out = out * (1 - m[..., None] * 0.8) + self.filled * (m[..., None] * 0.8)
+            tint = m * 0.28
+            out = out * (1 - tint[..., None]) + np.array([20, 26, 22], np.float32) * tint[..., None]
+            sheen = cv2.GaussianBlur(np.roll(m, -2, axis=0), (0, 0), 1.2) * 0.18
+            out = out + 90 * sheen[..., None]
         out = np.clip(out, 0, 255).astype(np.uint8)
         z = 1.0 + 0.35 * _ease(k / (seal_k + 10)) + 0.05 * _ease((k - seal_k) / 40)
         return Image.fromarray(_zoom(out, z, 0.80, 0.50))
