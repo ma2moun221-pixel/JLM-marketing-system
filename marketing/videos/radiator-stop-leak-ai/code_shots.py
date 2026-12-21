@@ -30,6 +30,31 @@ def _ease(t): t = min(max(t, 0), 1); return t * t * (3 - 2 * t)
 
 YY, XX = np.mgrid[0:H, 0:W].astype(np.float32)
 
+def _droplet(img, cx, cy, r, sy=1.15):
+    """refractive, dark-tinted clear droplet (the product) drawn on img (float32 RGB) at (cx, cy)"""
+    if r < 1.5: return img
+    pad = int(r * 3); x0, y0 = int(cx - pad), int(cy - pad); x1, y1 = int(cx + pad), int(cy + pad)
+    reg = img[y0:y1, x0:x1].copy(); yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    u = (xx - cx) / r; v = (yy - cy) / (r * sy); d = np.sqrt(u * u + v * v)
+    inside = np.clip((1 - d) * r * 0.8, 0, 1)                       # anti-aliased edge
+    # soft contact shadow below/right
+    sh = np.exp(-(((xx - cx - r * 0.25) / (r * 1.1)) ** 2 + ((yy - cy - r * 0.55) / (r * 0.7)) ** 2)) * 0.35 * (1 - inside)
+    reg = reg * (1 - sh[..., None])
+    # refraction: inverted, magnified view of what is behind the drop
+    k = np.sqrt(np.clip(1 - d * d, 0, 1))
+    sx = cx - (xx - cx) * (0.55 + 0.3 * k); sy_ = cy - (yy - cy) * (0.55 + 0.3 * k)
+    refr = cv2.remap(img, sx.astype(np.float32), sy_.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    tint = np.array([0.30, 0.29, 0.27], np.float32)                  # clear liquid with a dark tint
+    body = refr * tint * (0.75 + 0.45 * k[..., None])
+    rim = np.clip((d - 0.55) / 0.45, 0, 1) ** 2                      # darker edge (fresnel)
+    body = body * (1 - 0.6 * rim[..., None])
+    spec = np.exp(-(((u + 0.35) / 0.22) ** 2 + ((v + 0.42) / 0.16) ** 2)) * 230
+    spec2 = np.exp(-(((u - 0.35) / 0.18) ** 2 + ((v - 0.55) / 0.10) ** 2)) * 60
+    edge = np.exp(-((d - 0.93) / 0.06) ** 2) * 35 * (v < 0)           # thin bright rim on top
+    body = body + (spec + spec2 + edge)[..., None]
+    reg = reg * (1 - inside[..., None]) + body * inside[..., None]
+    img = img.copy(); img[y0:y1, x0:x1] = reg; return img
+
 class Tank:
     def __init__(self, path):
         self.im = _load(path).astype(np.float32)
@@ -104,16 +129,10 @@ class Tube:
         band = np.clip(1 - np.abs(d - reach) / 420, 0, 1) * (self.liq * 0.8 + 0.2)
         a = np.clip((ink - 0.5) * 2.0, 0, 1) * band * 0.45 * (1 - _ease((k - seal_k - 10) / 25))
         out = out * (1 - a[..., None]) + np.array([14, 22, 16], np.float32) * a[..., None]
-        # seep: a tiny bead of coolant at the crack lip, stops after the seal
-        seep = 1 - _ease((k - seal_k) / 12)
-        if seep > 0:
-            br = 10 + 3 * np.sin(t * 5)
-            by = self.cy + 14 + 6 * ((t * 0.6) % 1)
-            bead = np.exp(-(((XX - self.cx + 12) / br) ** 2 + ((YY - by) / (br * 1.3)) ** 2))
-            bead = np.clip(bead * 1.6, 0, 1) * 0.8 * seep
-            out = out * (1 - bead[..., None]) + np.array([70, 170, 70], np.float32) * bead[..., None]
-            hl = np.exp(-(((XX - self.cx + 15) / 2.5) ** 2 + ((YY - by + 3) / 3) ** 2)) * seep
-            out = out + 160 * hl[..., None]
+        # the product arrives as a real-looking clear, dark-tinted droplet at the crack, then is drawn into it
+        grow = _ease((k - (seal_k - 38)) / 26); absorb = _ease((k - seal_k + 2) / 16)
+        if grow > 0 and absorb < 1:
+            out = _droplet(out, self.cx - 6, self.cy + 4, 20 * grow * (1 - 0.65 * absorb), 1.15 - 0.55 * absorb)
         # thin dark film seals the crack: the crack fills in (blend to a crack-free plate) under a faint dark sheen
         fp = _ease((k - seal_k + 6) / 24)
         if fp > 0:
