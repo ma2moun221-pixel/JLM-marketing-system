@@ -44,7 +44,7 @@ def _droplet(img, cx, cy, r, sy=1.15):
     k = np.sqrt(np.clip(1 - d * d, 0, 1))
     sx = cx - (xx - cx) * (0.55 + 0.3 * k); sy_ = cy - (yy - cy) * (0.55 + 0.3 * k)
     refr = cv2.remap(img, sx.astype(np.float32), sy_.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-    tint = np.array([0.30, 0.29, 0.27], np.float32)                  # clear liquid with a dark tint
+    tint = np.array([0.42, 0.40, 0.37], np.float32)                  # clear liquid with a dark tint
     body = refr * tint * (0.75 + 0.45 * k[..., None])
     rim = np.clip((d - 0.55) / 0.45, 0, 1) ** 2                      # darker edge (fresnel)
     body = body * (1 - 0.6 * rim[..., None])
