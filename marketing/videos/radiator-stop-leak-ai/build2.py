@@ -204,7 +204,7 @@ def main():
             k=i-S2[0]
             if k>=POUR_N:
                 fr=TANK.frame(k-POUR_N,S2[1]-S2[0]-POUR_N)
-            elif PK is not None:      # client's Kling pour clip (cleaned + mirrored so the label reads right)
+            elif PK is not None:      # client's Kling pour clip (Kling marks removed with delogo -> pour_kling.mp4)
                 z=1.0+0.06*ease_inout(k/POUR_N)+(0.5*ease_in((k-(POUR_N-15))/15) if k>=POUR_N-15 else 0)
                 fr=zoom(Image.fromarray(PK.get(k)),z,0.45,0.62)
             elif USE_PHOTO:
