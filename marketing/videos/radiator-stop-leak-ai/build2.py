@@ -151,7 +151,7 @@ def sfx_track():
         return (body+shimmer+bell).astype(np.float32)
     for k,t in enumerate([1.0,2.67]): add(drip(850+60*k)*0.8,t)   # the two drops land in the Kling opening clip (assets/kling_drops.mp4, first 3 s)
     TR=0.3  # transition whooshes at 30 % (client request 2026-12-16)
-    add(whoosh(0.5)*TR,S2[0]/FPS-0.25); add(whoosh(0.55)*TR,S3[0]/FPS-0.3); add(whoosh(0.5,False)*TR,S4[0]/FPS-0.25)
+    add(whoosh(0.5)*TR,S2[0]/FPS-0.25); add(whoosh(0.45)*TR,(S2[0]+105)/FPS-0.22); add(whoosh(0.55)*TR,S3[0]/FPS-0.3); add(whoosh(0.5,False)*TR,S4[0]/FPS-0.25)
     add(whoosh(0.9)*TR,S3[0]/FPS+0.4)        # liquid rush
     add(whoosh(0.4)*TR,DROP0/FPS); add(drip(520)*0.8,DROP1/FPS)   # yellow drop lands
     add(hit(),SEAL/FPS-0.02)                  # the seal
@@ -181,7 +181,9 @@ def main():
                 '-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     else:
         P2=Stream(os.path.join(D,'pour.mp4'),0,6.0,30)
-    P3=Stream(os.path.join(D,'pipe.mp4'),0,3.0,96)   # minterpolated for slow motion
+    import code_shots as CS   # client's Gemini stills animated in code (tank interior + tube seal), 2026-12-21
+    TANK=CS.Tank(os.path.join(D,'tank.webp')); TUBE=CS.Tube(os.path.join(D,'tube.webp'))
+    POUR_N=105                # pour (official photo clip) 0..105, then the tank interior to the end of S2
     P4=Stream(os.path.join(D,'hero.mp4'),0,4.0,60)
     # pipe speed ramp: fast rush 0->2.2s in 55 frames, then slow-mo 2.2->3.0s over 80 frames (seal flash ~2.45s)
     n3=S3[1]-S3[0]; t3=[]
@@ -198,12 +200,14 @@ def main():
             fr=zoom(Image.fromarray(P1.get(k)),z,0.5,0.62)
         elif i<S2[1]:
             k=i-S2[0]
-            if USE_PHOTO:
+            if k>=POUR_N:
+                fr=TANK.frame(k-POUR_N,S2[1]-S2[0]-POUR_N)
+            elif USE_PHOTO:
                 if P2V is None:
                     z=1.0+0.10*ease_inout(k/180)
                     if k>=150: z+=1.2*ease_in((k-150)/30)      # dive into the filler neck
                 else:  # the clip already pushes in; only a short dive at the end
-                    z=1.0+(0.6*ease_in((k-155)/25) if k>=155 else 0)
+                    z=1.0+(0.6*ease_in((k-(POUR_N-20))/20) if k>=POUR_N-20 else 0)
                 fr=bgp.copy()
                 if P2V is not None:
                     b=P2V.stdout.read(PS*PS*3)
@@ -217,8 +221,8 @@ def main():
                 if k>=150: z+=0.9*ease_in((k-150)/30)          # dive into the golden stream
                 fr=zoom(Image.fromarray(P2.get(k)),z,0.19,0.46)
         elif i<S3[1]:
-            k=i-S3[0]; z=1.18-0.12*ease_out(k/20)+0.06*ease_inout((k-55)/80)
-            fr=zoom(Image.fromarray(P3.at(t3[k])),z,0.62,0.42)
+            k=i-S3[0]
+            fr=TUBE.frame(k,S3[1]-S3[0],SEAL-S3[0])
         elif i<COVER:
             k=min(i-S4[0],n4-1); z=1.10-0.10*ease_out(k/n4*1.6)
             fr=zoom(Image.fromarray(P4.at(4.0*k/(n4-1))),z)
@@ -229,7 +233,7 @@ def main():
             enc.stdin.write(fr.convert('RGB').tobytes()); continue
         fr=fr.convert('RGBA'); fr.alpha_composite(VIG)
         # transitions
-        for cut,dur,amp in ((S2[0],5,0.55),(S3[0],7,0.85),(S4[0],8,0.95)):
+        for cut,dur,amp in ((S2[0],5,0.55),(S2[0]+POUR_N,6,0.6),(S3[0],7,0.85),(S4[0],8,0.95)):
             k=i-cut
             if -2<=k<dur: flash(fr,amp*(1-max(k,0)/dur) if k>=0 else amp*0.5)
         k=i-SEAL
