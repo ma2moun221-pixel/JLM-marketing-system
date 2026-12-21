@@ -149,7 +149,7 @@ def sfx_track():
         shimmer=rng.standard_normal(len(t)).astype(np.float32)*np.exp(-t*7)*0.08
         bell=np.sin(2*np.pi*1320*t)*np.exp(-t*4)*0.10
         return (body+shimmer+bell).astype(np.float32)
-    for k,t in enumerate([0.62,2.80]): add(drip(850+60*k)*0.8,t)   # the two real AI drops land (dry_ai_clip.py, 3 s cut)
+    for k,t in enumerate([1.0,2.67]): add(drip(850+60*k)*0.8,t)   # the two drops land in the Kling opening clip (assets/kling_drops.mp4, first 3 s)
     TR=0.3  # transition whooshes at 30 % (client request 2026-12-16)
     add(whoosh(0.5)*TR,S2[0]/FPS-0.25); add(whoosh(0.55)*TR,S3[0]/FPS-0.3); add(whoosh(0.5,False)*TR,S4[0]/FPS-0.25)
     add(whoosh(0.9)*TR,S3[0]/FPS+0.4)        # liquid rush
