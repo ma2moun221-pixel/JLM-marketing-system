@@ -183,6 +183,8 @@ def main():
         P2=Stream(os.path.join(D,'pour.mp4'),0,6.0,30)
     import code_shots as CS   # client's Gemini stills animated in code (tank interior + tube seal), 2026-12-21
     TANK=CS.Tank(os.path.join(D,'tank.webp')); TUBE=CS.Tube(os.path.join(D,'tube.webp'))
+    PKP=os.path.join(D,'pour_kling.mp4')
+    PK=Stream(PKP,1.0,3.5,30) if os.path.exists(PKP) else None
     POUR_N=105                # pour (official photo clip) 0..105, then the tank interior to the end of S2
     P4=Stream(os.path.join(D,'hero.mp4'),0,4.0,60)
     # pipe speed ramp: fast rush 0->2.2s in 55 frames, then slow-mo 2.2->3.0s over 80 frames (seal flash ~2.45s)
@@ -202,6 +204,9 @@ def main():
             k=i-S2[0]
             if k>=POUR_N:
                 fr=TANK.frame(k-POUR_N,S2[1]-S2[0]-POUR_N)
+            elif PK is not None:      # client's Kling pour clip (cleaned + mirrored so the label reads right)
+                z=1.0+0.06*ease_inout(k/POUR_N)+(0.5*ease_in((k-(POUR_N-15))/15) if k>=POUR_N-15 else 0)
+                fr=zoom(Image.fromarray(PK.get(k)),z,0.45,0.62)
             elif USE_PHOTO:
                 if P2V is None:
                     z=1.0+0.10*ease_inout(k/180)
